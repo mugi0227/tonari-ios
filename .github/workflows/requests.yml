@@ -30,6 +30,8 @@ jobs:
       - id: r
         name: Read request.json
         shell: bash
+        env:
+          UPLOAD_VAR: ${{ vars.TONARI_TESTFLIGHT_UPLOAD }}
         run: |
           set -euo pipefail
           f=request.json
@@ -54,6 +56,7 @@ jobs:
             echo "marketing_version=$version"; echo "build_number=$build"; echo "add_to_group=$group"
           } >> "$GITHUB_OUTPUT"
           echo "Request: $action $source_ref $scope $version $build $group" >> "$GITHUB_STEP_SUMMARY"
+          echo "TONARI_TESTFLIGHT_UPLOAD seen here: '$UPLOAD_VAR'"
 
   test:
     needs: read
