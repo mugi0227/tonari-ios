@@ -32,6 +32,12 @@ on:
         type: string
         required: false
         default: ''
+      # A full commit of the app source whose simulator checks already passed: build it without
+      # running them again.
+      tested_sha:
+        type: string
+        required: false
+        default: ''
       # 'true' uploads to TestFlight even when the repository variable below is not set.
       upload:
         type: string
@@ -61,7 +67,7 @@ jobs:
     secrets: inherit
 
   test:
-    if: inputs.status_build == ''
+    if: inputs.status_build == '' && inputs.tested_sha == ''
     uses: ./.github/workflows/ios-tests.yml
     with:
       source_ref: ${{ inputs.source_ref }}
@@ -69,6 +75,9 @@ jobs:
 
   release:
     needs: test
+    if: >-
+      always() && inputs.status_build == '' &&
+      (needs.test.result == 'success' || (needs.test.result == 'skipped' && inputs.tested_sha != ''))
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -93,7 +102,7 @@ jobs:
         uses: ./.github/actions/prepare-app
         with:
           repository: ${{ vars.APP_SOURCE_REPO || 'mugi0227/Tonari' }}
-          ref: ${{ needs.test.outputs.sha }}
+          ref: ${{ needs.test.outputs.sha || inputs.tested_sha }}
           deploy-key: ${{ secrets.APP_SOURCE_DEPLOY_KEY }}
           firebase-plist: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
           require-firebase: 'true'
@@ -145,7 +154,7 @@ jobs:
             -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             2>&1 | xcbeautify --quiet
-          echo "App source ${{ needs.test.outputs.sha }}; $MARKETING_VERSION ($BUILD_NUMBER)." >> "$GITHUB_STEP_SUMMARY"
+          echo "App source ${{ needs.test.outputs.sha || inputs.tested_sha }}; $MARKETING_VERSION ($BUILD_NUMBER)." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove temporary credentials and build products
         if: always()
         run: |

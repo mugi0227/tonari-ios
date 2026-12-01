@@ -4,6 +4,7 @@ name: Tonari requests
 # push a branch named request/<anything> whose request.json says what to run.
 #   {"action": "test",    "source_ref": "claude/nudge-settings", "scope": "all"}
 #   {"action": "release", "source_ref": "claude/ios-native", "marketing_version": "0.4.0", "build_number": "120"}
+#   add "tested_sha" (= source_ref, a full commit whose checks passed) to skip running them again
 #   {"action": "status",  "build_number": "120", "add_to_group": "Tonari Internal"}
 # Only people and apps with write access can push here, the same as who can run a workflow.
 on:
@@ -23,6 +24,7 @@ jobs:
       marketing_version: ${{ steps.r.outputs.marketing_version }}
       build_number: ${{ steps.r.outputs.build_number }}
       add_to_group: ${{ steps.r.outputs.add_to_group }}
+      tested_sha: ${{ steps.r.outputs.tested_sha }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,6 +44,7 @@ jobs:
           version=$(get marketing_version '')
           build=$(get build_number '')
           group=$(get add_to_group '')
+          tested=$(get tested_sha '')
           fail() { echo "::error::$1"; exit 1; }
           [[ "$action" =~ ^(test|release|status)$ ]] || fail "action must be test, release or status"
           [[ "$source_ref" =~ ^[A-Za-z0-9._/-]+$ ]] || fail "bad source_ref"
@@ -49,11 +52,14 @@ jobs:
           [[ -z "$version" || "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "bad marketing_version"
           [[ -z "$build" || "$build" =~ ^[0-9]+$ ]] || fail "bad build_number"
           [[ "$group" =~ ^[A-Za-z0-9\ ._-]*$ ]] || fail "bad add_to_group"
+          [[ -z "$tested" || "$tested" =~ ^[0-9a-f]{40}$ ]] || fail "tested_sha must be a full commit"
+          if [ -n "$tested" ] && [ "$tested" != "$source_ref" ]; then fail "tested_sha must equal source_ref"; fi
           if [ "$action" = release ] && { [ -z "$version" ] || [ -z "$build" ]; }; then fail "release needs marketing_version and build_number"; fi
           if [ "$action" = status ] && [ -z "$build" ]; then fail "status needs build_number"; fi
           {
             echo "action=$action"; echo "source_ref=$source_ref"; echo "scope=$scope"
             echo "marketing_version=$version"; echo "build_number=$build"; echo "add_to_group=$group"
+            echo "tested_sha=$tested"
           } >> "$GITHUB_OUTPUT"
           echo "Request: $action $source_ref $scope $version $build $group" >> "$GITHUB_STEP_SUMMARY"
           echo "TONARI_TESTFLIGHT_UPLOAD seen here: '$UPLOAD_VAR'"
@@ -75,6 +81,7 @@ jobs:
       source_ref: ${{ needs.read.outputs.source_ref }}
       marketing_version: ${{ needs.read.outputs.marketing_version }}
       build_number: ${{ needs.read.outputs.build_number }}
+      tested_sha: ${{ needs.read.outputs.tested_sha }}
       # A pushed release request is an explicit ask to send the build to TestFlight.
       upload: 'true'
     secrets: inherit
