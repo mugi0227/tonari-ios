@@ -32,6 +32,11 @@ on:
         type: string
         required: false
         default: ''
+      # 'true' uploads to TestFlight even when the repository variable below is not set.
+      upload:
+        type: string
+        required: false
+        default: ''
       status_build:
         type: string
         required: false
@@ -113,7 +118,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           TONARI_SIGNING_P12: ${{ secrets.TONARI_SIGNING_P12 }}
           TONARI_SIGNING_PASSWORD: ${{ secrets.TONARI_SIGNING_PASSWORD }}
-          DESTINATION: ${{ vars.TONARI_TESTFLIGHT_UPLOAD == 'true' && 'upload' || 'export' }}
+          DESTINATION: ${{ (inputs.upload == 'true' || vars.TONARI_TESTFLIGHT_UPLOAD == 'true') && 'upload' || 'export' }}
         run: |
           python3 -m venv "$RUNNER_TEMP/signing-env"
           "$RUNNER_TEMP/signing-env/bin/pip" install --quiet PyJWT==2.10.1 cryptography==45.0.6 PyYAML==6.0.2

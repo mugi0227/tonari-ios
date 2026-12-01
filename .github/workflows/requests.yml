@@ -75,6 +75,8 @@ jobs:
       source_ref: ${{ needs.read.outputs.source_ref }}
       marketing_version: ${{ needs.read.outputs.marketing_version }}
       build_number: ${{ needs.read.outputs.build_number }}
+      # A pushed release request is an explicit ask to send the build to TestFlight.
+      upload: 'true'
     secrets: inherit
 
   status:
