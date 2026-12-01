@@ -1,0 +1,84 @@
+name: Tonari requests
+
+# Runs the checks or a TestFlight release without anyone pressing "Run workflow":
+# push a branch named request/<anything> whose request.json says what to run.
+#   {"action": "test",    "source_ref": "claude/nudge-settings", "scope": "all"}
+#   {"action": "release", "source_ref": "claude/ios-native", "marketing_version": "0.4.0", "build_number": "120"}
+#   {"action": "status",  "build_number": "120", "add_to_group": "Tonari Internal"}
+# Only people and apps with write access can push here, the same as who can run a workflow.
+on:
+  push:
+    branches: ['request/**']
+
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      action: ${{ steps.r.outputs.action }}
+      source_ref: ${{ steps.r.outputs.source_ref }}
+      scope: ${{ steps.r.outputs.scope }}
+      marketing_version: ${{ steps.r.outputs.marketing_version }}
+      build_number: ${{ steps.r.outputs.build_number }}
+      add_to_group: ${{ steps.r.outputs.add_to_group }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: r
+        name: Read request.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          f=request.json
+          get() { jq -r --arg k "$1" --arg d "$2" '.[$k] // $d | tostring' "$f"; }
+          action=$(get action test)
+          source_ref=$(get source_ref claude/ios-native)
+          scope=$(get scope all)
+          version=$(get marketing_version '')
+          build=$(get build_number '')
+          group=$(get add_to_group '')
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$action" =~ ^(test|release|status)$ ]] || fail "action must be test, release or status"
+          [[ "$source_ref" =~ ^[A-Za-z0-9._/-]+$ ]] || fail "bad source_ref"
+          [[ "$scope" =~ ^(core|all)$ ]] || fail "scope must be core or all"
+          [[ -z "$version" || "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "bad marketing_version"
+          [[ -z "$build" || "$build" =~ ^[0-9]+$ ]] || fail "bad build_number"
+          [[ "$group" =~ ^[A-Za-z0-9\ ._-]*$ ]] || fail "bad add_to_group"
+          if [ "$action" = release ] && { [ -z "$version" ] || [ -z "$build" ]; }; then fail "release needs marketing_version and build_number"; fi
+          if [ "$action" = status ] && [ -z "$build" ]; then fail "status needs build_number"; fi
+          {
+            echo "action=$action"; echo "source_ref=$source_ref"; echo "scope=$scope"
+            echo "marketing_version=$version"; echo "build_number=$build"; echo "add_to_group=$group"
+          } >> "$GITHUB_OUTPUT"
+          echo "Request: $action $source_ref $scope $version $build $group" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    needs: read
+    if: needs.read.outputs.action == 'test'
+    uses: ./.github/workflows/ios-tests.yml
+    with:
+      source_ref: ${{ needs.read.outputs.source_ref }}
+      scope: ${{ needs.read.outputs.scope }}
+    secrets: inherit
+
+  release:
+    needs: read
+    if: needs.read.outputs.action == 'release'
+    uses: ./.github/workflows/ios-testflight.yml
+    with:
+      source_ref: ${{ needs.read.outputs.source_ref }}
+      marketing_version: ${{ needs.read.outputs.marketing_version }}
+      build_number: ${{ needs.read.outputs.build_number }}
+    secrets: inherit
+
+  status:
+    needs: read
+    if: needs.read.outputs.action == 'status'
+    uses: ./.github/workflows/testflight-status.yml
+    with:
+      build: ${{ needs.read.outputs.build_number }}
+      add_to_group: ${{ needs.read.outputs.add_to_group }}
+    secrets: inherit

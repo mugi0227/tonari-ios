@@ -18,6 +18,28 @@ on:
         description: With status_build, the internal TestFlight group to add the build to
         required: false
         default: ''
+  # Reached from "Tonari requests" (a pushed request/** branch).
+  workflow_call:
+    inputs:
+      source_ref:
+        type: string
+        required: true
+      marketing_version:
+        type: string
+        required: false
+        default: ''
+      build_number:
+        type: string
+        required: false
+        default: ''
+      status_build:
+        type: string
+        required: false
+        default: ''
+      add_to_group:
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -48,12 +70,17 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       NSUnbufferedIO: YES
       TEAM_ID: 572NVCGLGQ
-      MARKETING_VERSION: 0.3.0
+      # The app's own ios/project.yml sets the version; this is only the label in the summary.
+      MARKETING_VERSION: ${{ inputs.marketing_version || '0.3.0' }}
       # Build numbers stay above the builds already uploaded.
       BUILD_OFFSET: 100
     steps:
       - name: Build number
-        run: echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER + BUILD_OFFSET))" >> "$GITHUB_ENV"
+        env:
+          REQUESTED_BUILD: ${{ inputs.build_number }}
+        run: |
+          if [ -n "$REQUESTED_BUILD" ]; then n="$REQUESTED_BUILD"; else n=$((GITHUB_RUN_NUMBER + BUILD_OFFSET)); fi
+          echo "BUILD_NUMBER=$n" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
